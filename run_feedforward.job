@@ -1,0 +1,44 @@
+#!/bin/bash
+#SBATCH --job-name="nest_benchmark"
+#SBATCH --output=R-%x.%j.out
+#SBATCH --error=R-%x.%j.err
+#SBATCH --account=jinb33
+#SBATCH --partition=dc-cpu
+#SBATCH --time=3:00:00
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=128
+#SBATCH --cpus-per-task=1
+#SBATCH --hint=nomultithread
+#SBATCH --exclusive
+
+# Note: exclusive prevents different srun steps from running on the same
+# CPU cores (useful when running, e.g., job arrays)
+
+module load Stages/2025 GCC CMake ParaStationMPI GSL Python SciPy-Stack HDF5 h5py Boost Autotools jemalloc JUBE
+
+source "/p/project1/cjinb33/skaar1/Repositories/build/install/bin/nest_vars.sh"
+
+source jemalloc.sh
+
+export OMP_DISPLAY_ENV=VERBOSE
+export OMP_DISPLAY_AFFINITY=TRUE
+
+export MKL_THREADING_LAYER=GNU
+export OMP_NUM_THREADS=1
+export OMP_PROC_BIND=TRUE
+export OMP_PLACES=cores
+
+# Avoid problems from numexpr Python package
+export NUMEXPR_MAX_THREADS=1
+
+# For Slurm version >22.05: cpus-per-task has to be set again for srun.
+# Reason: the number of cpus per task specified for salloc or sbatch is not
+# automatically inherithed by srun and must, if desired, be requested again
+export SRUN_CPUS_PER_TASK=$SLURM_CPUS_PER_TASK
+
+
+for i in {0..127}; do
+  srun --ntasks=1 --exclusive python run_feedforward.py $i 128 &
+done
+wait
+
